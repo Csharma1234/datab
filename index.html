@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Radian - Your Music Experience</title>
+    <script src="https://sdk.scdn.co/spotify-player.js"></script>
+    <style>
+        /* --- Global Styles & Fonts --- */
+        @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&display=swap');
+        :root {
+            --background-color: #121212;
+            --container-bg: #181818;
+            --sidebar-bg: #000000;
+            --primary-color: #1DB954;
+            --text-primary: #FFFFFF;
+            --text-secondary: #b3b3b3;
+            --hover-color: #282828;
+            --shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+        body {
+            margin: 0;
+            font-family: 'Manrope', sans-serif;
+            background-color: var(--background-color);
+            color: var(--text-primary);
+            overflow: hidden;
+        }
+        
+        /* --- Custom Login Modal --- */
+        .auth-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(18, 18, 18, 0.7);
+            backdrop-filter: blur(10px);
+            display: flex; align-items: center; justify-content: center; z-index: 1000;
+            transition: opacity 0.3s ease;
+        }
+        .auth-modal {
+            background: var(--container-bg);
+            padding: 2.5rem;
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            width: 100%;
+            max-width: 450px;
+            text-align: center;
+            border: 1px solid var(--hover-color);
+        }
+        .auth-modal h2 { font-size: 2.5rem; font-weight: 800; margin: 0 0 2rem; }
+        .auth-form input {
+            width: 100%;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            border: 1px solid #333;
+            border-radius: 4px;
+            background: var(--hover-color);
+            color: var(--text-primary);
+            box-sizing: border-box;
+            font-family: 'Manrope', sans-serif;
+            font-size: 1rem;
+        }
+        .submit-btn {
+            width: 100%; padding: 1rem; border: none; border-radius: 500px;
+            background: var(--primary-color); color: white; font-weight: 700;
+            font-size: 1rem; cursor: pointer; transition: transform 0.2s ease, background-color 0.2s;
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+        .submit-btn:hover { background-color: #1ed760; transform: scale(1.03); }
+        .auth-error { color: #f15e6c; margin-top: 1rem; font-size: 0.9rem; min-height: 1.2em; }
+
+        /* --- Main App Layout --- */
+        .app-layout {
+            display: grid;
+            height: 100vh;
+            width: 100vw;
+            grid-template-columns: 280px 1fr;
+            grid-template-rows: 1fr auto;
+            grid-template-areas: "sidebar main" "player player";
+        }
+        .app-layout.blurred {
+            filter: blur(8px);
+        }
+
+        .sidebar { grid-area: sidebar; background: var(--sidebar-bg); padding: 1.5rem; display: flex; flex-direction: column; }
+        .main-view { grid-area: main; overflow-y: auto; }
+        .player-bar { 
+            grid-area: player; height: 90px; background: var(--container-bg); 
+            border-top: 1px solid var(--hover-color);
+            display: flex; align-items: center; justify-content: space-between; padding: 0 1.5rem;
+        }
+        
+        .sidebar-section { padding: 0.5rem; background: var(--container-bg); border-radius: 8px; margin-bottom: 1rem; }
+        .sidebar-section h2 { margin: 0 0 1rem; padding: 0 1rem; font-size: 1rem; font-weight: 700; }
+        .nav-menu { list-style: none; padding: 0; margin: 0; }
+        .nav-menu li { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; cursor: pointer; border-radius: 4px; font-weight: 700; color: var(--text-secondary); transition: color 0.2s; }
+        .nav-menu li:hover { color: var(--text-primary); }
+        .playlist-nav { flex-grow: 1; overflow-y: auto; }
+        .playlist-nav ul { list-style: none; padding: 0; margin: 0; }
+        .playlist-nav li { padding: 0.5rem 1rem; cursor: pointer; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color 0.2s; color: var(--text-secondary); font-weight: 700; }
+        .playlist-nav li:hover { background-color: var(--hover-color); color: var(--text-primary); }
+        .main-header { display: flex; justify-content: flex-end; align-items: center; padding: 1rem 2rem; background: rgba(0,0,0,0.5); position: sticky; top: 0; z-index: 10; }
+        .user-profile { display: flex; align-items: center; gap: 0.5rem; background: var(--sidebar-bg); padding: 0.25rem; border-radius: 500px; }
+        .user-profile img { width: 28px; height: 28px; border-radius: 50%; }
+        .user-profile span { font-weight: 700; padding-right: 0.5rem; }
+        .main-content { padding: 1rem 2rem; }
+        .music-grid-section h2 { font-size: 1.8rem; font-weight: 800; }
+        .music-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 1.5rem; }
+        .music-card { background: var(--container-bg); padding: 1rem; border-radius: 8px; cursor: pointer; transition: background-color 0.3s; }
+        .music-card:hover { background-color: var(--hover-color); }
+        .music-card img { width: 100%; border-radius: 4px; aspect-ratio: 1/1; object-fit: cover; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
+        .music-card h4 { margin: 0.75rem 0 0.25rem; font-weight: 700; }
+        .music-card p { margin: 0; font-size: 0.9rem; color: var(--text-secondary); }
+        
+        .player-content { display: flex; align-items: center; gap: 1rem; }
+        .player-album-art { width: 56px; height: 56px; border-radius: 4px; }
+        .player-track-info { display: flex; flex-direction: column; }
+        .player-track-name { font-weight: 700; }
+        .player-artist-name { font-size: 0.9rem; color: var(--text-secondary); }
+
+        /* --- Responsive Design --- */
+        @media (max-width: 768px) {
+            .app-layout { grid-template-columns: 1fr; grid-template-areas: "main" "player"; }
+            .sidebar { display: none; }
+            .auth-modal { padding: 1.5rem; width: 85%; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="auth-overlay" id="auth-overlay">
+        <div class="auth-modal">
+            <h2>Get Started</h2>
+            <form id="auth-form" class="auth-form">
+                <input type="text" id="username" placeholder="Enter your username" required>
+                <input type="tel" id="phone-number" placeholder="Enter phone number" required>
+                <button type="submit" class="submit-btn">Continue</button>
+            </form>
+            <p id="auth-error" class="auth-error"></p>
+        </div>
+    </div>
+
+    <div class="app-layout blurred" id="app-layout">
+        <aside class="sidebar">
+             <div class="sidebar-section">
+                <ul class="nav-menu">
+                    <li>Home</li>
+                    <li>Search</li>
+                </ul>
+            </div>
+             <div class="sidebar-section playlist-nav">
+                <h2>Your Library</h2>
+                 <ul id="playlist-menu"></ul>
+            </div>
+        </aside>
+        <div class="main-view">
+            <header class="main-header">
+                <div class="user-profile" id="user-profile"></div>
+            </header>
+            <main class="main-content" id="main-content"></main>
+        </div>
+        <footer class="player-bar" id="player-bar"></footer>
+    </div>
+
+    <script type="module">
+        // --- Firebase Imports ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-app.js";
+        import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore.js";
+
+        // --- Firebase Configuration ---
+        const firebaseConfig = {
+          apiKey: "AIzaSyBw4RaLq-VLI_KtxtPeYHjQBB3Inc6jDpA",
+          authDomain: "datab-a3824.firebaseapp.com",
+          projectId: "datab-a3824",
+          storageBucket: "datab-a3824.appspot.com",
+          messagingSenderId: "855342592775",
+          appId: "1:855342592775:web:00ec54e49f590314024ba2",
+          measurementId: "G-VDD6J7YQH3"
+        };
+
+        // --- Initialize Firebase ---
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // --- Spotify Configuration ---
+        const clientId = "402883fd774d4605b4582196f582d458";
+        const redirectUri = "http://127.0.0.1:5500/index.html";
+        const scopes = ['streaming', 'user-read-private', 'user-read-email', 'playlist-read-private', 'user-read-playback-state', 'user-modify-playback-state'];
+
+        // --- UI Elements ---
+        const authOverlay = document.getElementById('auth-overlay');
+        const appLayout = document.getElementById('app-layout');
+        const authForm = document.getElementById('auth-form');
+        const errorMessage = document.getElementById('auth-error');
+
+        let spotifyPlayer = null;
+        let deviceId = null;
+
+        // --- Main App Logic ---
+        window.onSpotifyWebPlaybackSDKReady = () => {
+            console.log("Spotify SDK is ready.");
+        };
+
+        // NEW Login form handler
+        authForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const phoneNumber = document.getElementById('phone-number').value;
+
+            if (!username || !phoneNumber) {
+                errorMessage.textContent = "Please fill out all fields.";
+                return;
+            }
+
+            try {
+                // Use phone number as the unique ID for the user document
+                await setDoc(doc(db, "users", phoneNumber), {
+                    username: username,
+                    phoneNumber: phoneNumber,
+                    createdAt: new Date()
+                });
+                
+                // If data is saved successfully, proceed to Spotify login
+                handleSpotifyLogin();
+
+            } catch (error) {
+                console.error("Error saving user to Firestore:", error);
+                errorMessage.textContent = "Could not save your details. Please try again.";
+            }
+        });
+        
+        function handleSpotifyLogin() {
+            const token = localStorage.getItem('spotify_token');
+            if (token) {
+                showApp(token);
+            } else {
+                const authUrl = `https://accounts.spotify.com/authorize?response_type=token&client_id=${clientId}&scope=${scopes.join('%20')}&redirect_uri=${encodeURIComponent(redirectUri)}`;
+                window.location.href = authUrl;
+            }
+        }
+        
+        window.addEventListener('load', () => {
+             const hash = window.location.hash;
+             if (hash) {
+                const params = new URLSearchParams(hash.substring(1));
+                const token = params.get('access_token');
+                if (token) {
+                    window.location.hash = '';
+                    localStorage.setItem('spotify_token', token);
+                    showApp(token); // Directly show app if token is found
+                }
+             } else {
+                 // If no token, make sure the login form is visible
+                 const token = localStorage.getItem('spotify_token');
+                 if(!token){
+                    authOverlay.style.display = 'flex';
+                    appLayout.classList.add('blurred');
+                 } else {
+                    showApp(token);
+                 }
+             }
+        });
+        
+        function showApp(token) {
+            authOverlay.style.display = 'none';
+            appLayout.classList.remove('blurred');
+            fetchSpotifyData(token);
+            initializePlayer(token);
+        }
+        
+        // --- Spotify API and Player Functions ---
+        function initializePlayer(token) { 
+            if (typeof Spotify === 'undefined' || !Spotify.Player) {
+                setTimeout(() => initializePlayer(token), 500);
+                return;
+            }
+            spotifyPlayer = new Spotify.Player({ name: 'Radian Web Player', getOAuthToken: cb => { cb(token); } });
+            spotifyPlayer.addListener('ready', ({ device_id }) => { deviceId = device_id; });
+            spotifyPlayer.addListener('account_error', () => alert("You need a Spotify Premium account."));
+            spotifyPlayer.addListener('player_state_changed', (state) => { if (state) updatePlayerUI(state.track_window.current_track); });
+            spotifyPlayer.connect();
+        }
+
+        function updatePlayerUI(track) {
+            const playerBar = document.getElementById('player-bar');
+            if (track) {
+                playerBar.innerHTML = `
+                    <div class="player-content">
+                        <img src="${track.album.images[0].url}" alt="${track.name}" class="player-album-art">
+                        <div class="player-track-info">
+                            <span class="player-track-name">${track.name}</span>
+                            <span class="player-artist-name">${track.artists.map(a => a.name).join(', ')}</span>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        async function fetchWebApi(endpoint, method, token) {
+            const res = await fetch(`https://api.spotify.com/v1${endpoint}`, { headers: { Authorization: `Bearer ${token}` } });
+            return res.ok ? await res.json() : null;
+        }
+
+        async function fetchSpotifyData(token) {
+            const userProfile = await fetchWebApi('/me', 'GET', token);
+            if(userProfile) {
+                document.getElementById('user-profile').innerHTML = `<img src="${userProfile.images?.[0]?.url}" alt="Profile"><span>${userProfile.display_name}</span>`;
+            }
+
+            const playlists = await fetchWebApi('/me/playlists', 'GET', token);
+            if(playlists?.items) {
+                 document.getElementById('playlist-menu').innerHTML = playlists.items.map(p => `<li data-uri="${p.uri}">${p.name}</li>`).join('');
+            }
+
+            const featuredPlaylists = await fetchWebApi('/browse/featured-playlists', 'GET', token);
+            if(featuredPlaylists?.playlists?.items) {
+                 document.getElementById('main-content').innerHTML = `
+                    <section class="music-grid-section">
+                        <h2>${featuredPlaylists.message}</h2>
+                        <div class="music-grid">
+                            ${featuredPlaylists.playlists.items.map(p => `
+                                <div class="music-card" data-uri="${p.uri}">
+                                    <img src="${p.images[0].url}" alt="${p.name}">
+                                    <h4>${p.name}</h4>
+                                    <p>${p.description.replace(/<[^>]*>?/gm, '').substring(0,50)}...</p>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </section>
+                `;
+            }
+        }
+        
+        async function playContent(uri, token) {
+            if (!deviceId) { alert("Player not ready. Make sure Spotify is open."); return; }
+            await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${deviceId}`, {
+                method: 'PUT',
+                body: JSON.stringify({ context_uri: uri }),
+                headers: { 'Authorization': `Bearer ${token}` },
+            });
+        }
+
+        document.body.addEventListener('click', (e) => {
+            const clickableItem = e.target.closest('[data-uri]');
+            if (clickableItem) {
+                playContent(clickableItem.dataset.uri, localStorage.getItem('spotify_token'));
+            }
+        });
+    </script>
+</body>
+</html>
+
